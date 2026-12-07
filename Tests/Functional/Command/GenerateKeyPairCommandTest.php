@@ -103,10 +103,15 @@ class GenerateKeyPairCommandTest extends TestCase
             )
         );
 
-        $this->assertSame(0, $tester->execute([], ['interactive' => false]));
+        try {
+            $this->assertSame(0, $tester->execute([], ['interactive' => false]));
 
-        $details = \openssl_pkey_get_details(\openssl_pkey_get_public(\file_get_contents($publicKeyFile)));
-        $this->assertSame($curve, $details['ec']['curve_name']);
+            $details = \openssl_pkey_get_details(\openssl_pkey_get_public(\file_get_contents($publicKeyFile)));
+            $this->assertSame($curve, $details['ec']['curve_name']);
+        } finally {
+            @\unlink($privateKeyFile);
+            @\unlink($publicKeyFile);
+        }
     }
 
     /**
