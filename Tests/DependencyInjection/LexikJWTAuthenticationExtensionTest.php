@@ -5,8 +5,12 @@ namespace Lexik\Bundle\JWTAuthenticationBundle\Tests\DependencyInjection;
 use Lexik\Bundle\JWTAuthenticationBundle\DependencyInjection\LexikJWTAuthenticationExtension;
 use Lexik\Bundle\JWTAuthenticationBundle\Encoder\LcobucciJWTEncoder;
 use PHPUnit\Framework\TestCase;
+use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\Compiler\ResolveChildDefinitionsPass;
+use Symfony\Component\DependencyInjection\Compiler\ResolveNamedArgumentsPass;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Reference;
 
 /**
@@ -29,6 +33,7 @@ class LexikJWTAuthenticationExtensionTest extends TestCase
                 '%lexik_jwt_authentication.token_ttl%',
                 '%lexik_jwt_authentication.clock_skew%',
                 '%lexik_jwt_authentication.allow_no_expiration%',
+                '$clock' => new Reference(ClockInterface::class, ContainerInterface::NULL_ON_INVALID_REFERENCE),
             ],
             $container->getDefinition('lexik_jwt_authentication.jws_provider.lcobucci')->getArguments()
         );
@@ -36,6 +41,28 @@ class LexikJWTAuthenticationExtensionTest extends TestCase
             ['private.pem', 'public.pem', '%lexik_jwt_authentication.pass_phrase%', ['public1.pem', 'public2.pem']],
             $container->getDefinition('lexik_jwt_authentication.key_loader.raw')->getArguments()
         );
+    }
+
+    public function testClockAppendedByTheApplicationWins()
+    {
+        $container = new ContainerBuilder();
+        $container->registerExtension(new LexikJWTAuthenticationExtension());
+        $container->loadFromExtension('lexik_jwt_authentication', ['secret_key' => 'private.pem', 'public_key' => 'public.pem']);
+        $container->addCompilerPass(new class() implements CompilerPassInterface {
+            public function process(ContainerBuilder $container): void
+            {
+                $container->getDefinition('lexik_jwt_authentication.jws_provider.lcobucci')->addArgument(new Reference('app.clock'));
+            }
+        });
+
+        $container->getCompilerPassConfig()->setOptimizationPasses([new ResolveChildDefinitionsPass(), new ResolveNamedArgumentsPass()]);
+        $container->getCompilerPassConfig()->setRemovingPasses([]);
+        $container->getCompilerPassConfig()->setAfterRemovingPasses([]);
+        $container->compile();
+
+        $arguments = $container->getDefinition('lexik_jwt_authentication.jws_provider.lcobucci')->getArguments();
+        $this->assertEquals(new Reference('app.clock'), $arguments[5]);
+        $this->assertCount(6, $arguments);
     }
 
     public function testTokenExtractorsConfiguration()

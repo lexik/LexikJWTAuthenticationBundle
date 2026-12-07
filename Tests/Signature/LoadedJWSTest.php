@@ -124,6 +124,33 @@ final class LoadedJWSTest extends TestCase
         $this->assertFalse($jws->isInvalid());
     }
 
+    public function testTimesAreCheckedAgainstTheGivenClock()
+    {
+        $clock = new MockClock('@1000000000');
+        $payload = ['username' => 'test', 'exp' => 1_000_000_060, 'iat' => 1_000_000_000];
+
+        $this->assertFalse((new LoadedJWS($payload, true, true, [], 0, $clock))->isExpired());
+
+        $clock->sleep(61);
+        $this->assertTrue((new LoadedJWS($payload, true, true, [], 0, $clock))->isExpired());
+
+        $clock->modify('@999999000');
+        $this->assertTrue((new LoadedJWS($payload, true, true, [], 0, $clock))->isInvalid());
+    }
+
+    public function testWithoutAClockTheGlobalClockIsReadWhenChecking()
+    {
+        $jws = new LoadedJWS($this->goodPayload, true);
+
+        $previousClock = Clock::get();
+        Clock::set(new MockClock('+2 hours'));
+        try {
+            $this->assertTrue($jws->isExpired());
+        } finally {
+            Clock::set($previousClock);
+        }
+    }
+
     public function testIsNotExpiredDaySavingTransition()
     {
         // 2020-10-25 00:16:13 UTC+0
