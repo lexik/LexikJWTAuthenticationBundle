@@ -197,7 +197,7 @@ final class GenerateKeyPairCommand extends Command
         ];
 
         $curves = [
-            'ES256' => 'secp256k1',
+            'ES256' => 'prime256v1',
             'ES384' => 'secp384r1',
             'ES512' => 'secp521r1',
         ];

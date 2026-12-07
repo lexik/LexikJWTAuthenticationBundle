@@ -81,6 +81,49 @@ class GenerateKeyPairCommandTest extends TestCase
         yield ['ES512', 'dummy'];
     }
 
+    /**
+     * @dataProvider provideCurves
+     */
+    public function testItGeneratesEcKeysOnTheCurveTheAlgorithmRequires($algorithm, $curve)
+    {
+        $privateKeyFile = \tempnam(\sys_get_temp_dir(), 'private_');
+        $publicKeyFile = \tempnam(\sys_get_temp_dir(), 'public_');
+
+        // tempnam() actually create the files, but we have to simulate they don't exist
+        \unlink($privateKeyFile);
+        \unlink($publicKeyFile);
+
+        $tester = new CommandTester(
+            new GenerateKeyPairCommand(
+                new Filesystem(),
+                $privateKeyFile,
+                $publicKeyFile,
+                null,
+                $algorithm
+            )
+        );
+
+        try {
+            $this->assertSame(0, $tester->execute([], ['interactive' => false]));
+
+            $details = \openssl_pkey_get_details(\openssl_pkey_get_public(\file_get_contents($publicKeyFile)));
+            $this->assertSame($curve, $details['ec']['curve_name']);
+        } finally {
+            @\unlink($privateKeyFile);
+            @\unlink($publicKeyFile);
+        }
+    }
+
+    /**
+     * RFC 7518, section 3.4: each ECDSA algorithm is bound to one curve.
+     */
+    public static function provideCurves()
+    {
+        yield ['ES256', 'prime256v1'];
+        yield ['ES384', 'secp384r1'];
+        yield ['ES512', 'secp521r1'];
+    }
+
     public function testOverwriteAndSkipCannotBeCombined()
     {
         $privateKeyFile = \tempnam(\sys_get_temp_dir(), 'private_');
