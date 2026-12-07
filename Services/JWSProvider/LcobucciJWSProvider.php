@@ -34,7 +34,7 @@ use Symfony\Component\Clock\Clock;
 class LcobucciJWSProvider implements JWSProviderInterface
 {
     private KeyLoaderInterface $keyLoader;
-    private ClockInterface $clock;
+    private ?ClockInterface $clock;
     private Signer $signer;
     private ?int $ttl;
     private ?int $clockSkew;
@@ -45,10 +45,6 @@ class LcobucciJWSProvider implements JWSProviderInterface
      */
     public function __construct(KeyLoaderInterface $keyLoader, string $signatureAlgorithm, ?int $ttl, ?int $clockSkew, bool $allowNoExpiration = false, ?ClockInterface $clock = null)
     {
-        if (null === $clock) {
-            $clock = Clock::get();
-        }
-
         $this->keyLoader = $keyLoader;
         $this->clock = $clock;
         $this->signer = $this->getSignerForAlgorithm($signatureAlgorithm);
@@ -68,7 +64,7 @@ class LcobucciJWSProvider implements JWSProviderInterface
             $jws = $jws->withHeader($k, $v);
         }
 
-        $now = $this->clock->now()->getTimestamp();
+        $now = ($this->clock ?? Clock::get())->now()->getTimestamp();
 
         $issuedAt = $payload['iat'] ?? $now;
         unset($payload['iat']);
@@ -121,7 +117,8 @@ class LcobucciJWSProvider implements JWSProviderInterface
             $this->verify($jws),
             false == $this->allowNoExpiration,
             $jws->headers()->all(),
-            $this->clockSkew
+            $this->clockSkew,
+            $this->clock
         );
     }
 
@@ -168,7 +165,7 @@ class LcobucciJWSProvider implements JWSProviderInterface
 
         $isValid = $validator->validate(
             $jwt,
-            new LooseValidAt($this->clock, new \DateInterval("PT{$this->clockSkew}S")),
+            new LooseValidAt($this->clock ?? Clock::get(), new \DateInterval("PT{$this->clockSkew}S")),
             new SignedWith($this->signer, $key)
         );
 
@@ -181,7 +178,7 @@ class LcobucciJWSProvider implements JWSProviderInterface
         foreach ($publicKeys as $key) {
             $isValid = $validator->validate(
                 $jwt,
-                new LooseValidAt($this->clock, new \DateInterval("PT{$this->clockSkew}S")),
+                new LooseValidAt($this->clock ?? Clock::get(), new \DateInterval("PT{$this->clockSkew}S")),
                 new SignedWith($this->signer, InMemory::plainText($key))
             );
 

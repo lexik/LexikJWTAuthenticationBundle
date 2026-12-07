@@ -5,6 +5,7 @@ namespace Symfony\Component\DependencyInjection\Loader\Configurator;
 use Lexik\Bundle\JWTAuthenticationBundle\Encoder\LcobucciJWTEncoder;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWSProvider\JWSProviderInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWSProvider\LcobucciJWSProvider;
+use Psr\Clock\ClockInterface;
 
 return static function (ContainerConfigurator $container) {
     $services = $container->services();
@@ -22,5 +23,6 @@ return static function (ContainerConfigurator $container) {
             '%lexik_jwt_authentication.token_ttl%',
             '%lexik_jwt_authentication.clock_skew%',
             '%lexik_jwt_authentication.allow_no_expiration%',
+            '$clock' => service(ClockInterface::class)->nullOnInvalid(),
         ]);
 };

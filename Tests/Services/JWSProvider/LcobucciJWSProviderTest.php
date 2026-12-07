@@ -5,6 +5,8 @@ namespace Lexik\Bundle\JWTAuthenticationBundle\Tests\Services\JWSProvider;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWSProvider\LcobucciJWSProvider;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\KeyLoader\RawKeyLoader;
 use Lexik\Bundle\JWTAuthenticationBundle\Signature\CreatedJWS;
+use Symfony\Component\Clock\Clock;
+use Symfony\Component\Clock\MockClock;
 
 /**
  * Tests the LcobucciJWSProvider.
@@ -100,6 +102,52 @@ EOF
         $this->assertInstanceOf(CreatedJWS::class, $created = $jwsProvider->create($payload));
 
         return $created->getToken();
+    }
+
+    public function testLoadChecksExpirationAgainstTheInjectedClock()
+    {
+        $clock = new MockClock('@1000000000');
+        $keyLoaderMock = $this->getKeyLoaderMock();
+        $keyLoaderMock
+            ->method('loadKey')
+            ->willReturnMap([['private', self::$privateKey], ['public', self::$publicKey]]);
+        $keyLoaderMock
+            ->method('getPassphrase')
+            ->willReturn('foobar');
+
+        $jwsProvider = new LcobucciJWSProvider($keyLoaderMock, 'RS384', 3600, 0, false, $clock);
+        $token = $jwsProvider->create(['username' => 'chalasr'])->getToken();
+
+        $loadedJWS = $jwsProvider->load($token);
+        $this->assertTrue($loadedJWS->isVerified());
+        $this->assertFalse($loadedJWS->isExpired());
+
+        $clock->sleep(3601);
+        $this->assertTrue($jwsProvider->load($token)->isExpired());
+    }
+
+    public function testLoadWithoutAnInjectedClockFollowsTheGlobalClock()
+    {
+        $keyLoaderMock = $this->getKeyLoaderMock();
+        $keyLoaderMock
+            ->method('loadKey')
+            ->willReturnMap([['private', self::$privateKey], ['public', self::$publicKey]]);
+        $keyLoaderMock
+            ->method('getPassphrase')
+            ->willReturn('foobar');
+
+        $jwsProvider = new LcobucciJWSProvider($keyLoaderMock, 'RS384', 3600, 0);
+        $previousClock = Clock::get();
+        Clock::set(new MockClock('@1000000000'));
+        try {
+            $token = $jwsProvider->create(['username' => 'chalasr'])->getToken();
+            $this->assertFalse($jwsProvider->load($token)->isExpired());
+
+            Clock::set(new MockClock('@1000003601'));
+            $this->assertTrue($jwsProvider->load($token)->isExpired());
+        } finally {
+            Clock::set($previousClock);
+        }
     }
 
     public function testMultiplePublicKeysSignatureCheckTestSuccess()

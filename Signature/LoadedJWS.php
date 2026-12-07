@@ -2,6 +2,7 @@
 
 namespace Lexik\Bundle\JWTAuthenticationBundle\Signature;
 
+use Psr\Clock\ClockInterface;
 use Symfony\Component\Clock\Clock;
 
 /**
@@ -21,9 +22,11 @@ final class LoadedJWS
     private ?string $state = null;
     private int $clockSkew;
     private bool $shouldCheckExpiration;
+    private ?ClockInterface $clock;
 
-    public function __construct(array $payload, bool $isVerified, bool $shouldCheckExpiration = true, array $header = [], int $clockSkew = 0)
+    public function __construct(array $payload, bool $isVerified, bool $shouldCheckExpiration = true, array $header = [], int $clockSkew = 0, ?ClockInterface $clock = null)
     {
+        $this->clock = $clock;
         $this->payload = $payload;
         $this->header = $header;
         $this->shouldCheckExpiration = $shouldCheckExpiration;
@@ -76,7 +79,7 @@ final class LoadedJWS
             return;
         }
 
-        $now = Clock::get()->now()->getTimestamp();
+        $now = ($this->clock ?? Clock::get())->now()->getTimestamp();
         if ($this->clockSkew <= $now - $this->payload['exp']) {
             $this->state = self::EXPIRED;
         }
@@ -87,7 +90,7 @@ final class LoadedJWS
      */
     private function checkIssuedAt(): void
     {
-        $now = Clock::get()->now()->getTimestamp();
+        $now = ($this->clock ?? Clock::get())->now()->getTimestamp();
         if (isset($this->payload['iat']) && (int) $this->payload['iat'] - $this->clockSkew > $now) {
             $this->state = self::INVALID;
         }
